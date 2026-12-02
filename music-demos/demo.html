@@ -1,0 +1,69 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Нео-Ямато · варианты музыки</title>
+<style>
+  :root { color-scheme: dark; }
+  * { box-sizing: border-box; }
+  body { margin: 0; padding: 24px 16px 60px; background: radial-gradient(circle at 50% 0%, #232a4a, #0e1018 60%); color: #eef1f8; font-family: Montserrat, "Segoe UI", Arial, sans-serif; }
+  .wrap { max-width: 760px; margin: 0 auto; }
+  h1 { font-size: 22px; letter-spacing: 2px; margin: 0 0 6px; color: #ffd6e4; }
+  .lead { color: #9aa6c8; font-size: 13px; line-height: 1.6; margin: 0 0 22px; }
+  h2 { font-size: 13px; letter-spacing: 3px; color: #8ff3e1; margin: 26px 0 12px; text-transform: uppercase; }
+  .card { background: #161b2c; border: 1px solid #2c3552; border-radius: 10px; padding: 14px 16px; margin-bottom: 12px; }
+  .card header { display: flex; align-items: baseline; gap: 10px; margin-bottom: 6px; }
+  .num { font: 700 13px Oswald, sans-serif; color: #ffb6d0; background: #2a2036; border-radius: 6px; padding: 3px 8px; }
+  .card h3 { margin: 0; font-size: 15px; font-weight: 600; color: #f2f5ff; }
+  .card p { margin: 6px 0 10px; font-size: 12px; line-height: 1.55; color: #a9b3cf; }
+  audio { width: 100%; height: 34px; }
+  .note { margin-top: 26px; font-size: 12px; color: #8d97b5; line-height: 1.6; border-left: 2px solid #46527a; padding-left: 12px; }
+  .hint { display: inline-block; font-size: 11px; color: #ffd39a; background: #2a2418; border: 1px solid #4a3d22; border-radius: 6px; padding: 4px 8px; margin-bottom: 14px; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>НЕО-ЯМАТО · варианты музыки</h1>
+  <p class="lead">10 черновиков: 5 спокойных для миссий на добычу и 5 динамичных для боёв. Все сделаны на том же синтезаторе, что и музыка в игре, поэтому в игре они зазвучат так же и будут меняться по сцене (заставка → спокойствие → бой).</p>
+  <div class="hint">Напишите номера, которые оставить: например «спокойные 1, 3, 5 · динамичные 6, 8».</div>
+  <h2>Спокойные темы</h2>
+  <div id="calm"></div>
+  <h2>Динамичные темы</h2>
+  <div id="dynamic"></div>
+  <p class="note">Каждый трек — это 22–24 секунды, зацикленные в игре. Если хотите другой характер — скажите словами («мрачнее», «больше тайко», «как в аниме 90-х»), перепишу именно этот номер.</p>
+</div>
+<script>
+const tracks = [
+  { n: 1, file: '01-sakura-koto.wav', title: 'Сакура · кото и сякухати', mood: 'calm',
+    desc: 'Медленное кото-арпеджио, длинная флейта, мягкий пэд. Похоже на то, что звучит в игре сейчас.' },
+  { n: 2, file: '02-terrace-mist.wav', title: 'Туман над террасами · музыкальная шкатулка', mood: 'calm',
+    desc: 'Высокие колокольчики, редкие басовые ноты, почти нет ритма. Самая тихая и медитативная.' },
+  { n: 3, file: '03-road-home.wav', title: 'Дорога домой · гитара и флейта', mood: 'calm',
+    desc: 'Тёплые щипковые аккорды как акустическая гитара плюс мелодия флейты. Самый «песенный» вариант.' },
+  { n: 4, file: '04-stone-garden.wav', title: 'Сад камней · маримба и дрон', mood: 'calm',
+    desc: 'Минимализм: низкий дрон, редкие удары, много паузы. Хорошо для долгих миссий на экономику.' },
+  { n: 5, file: '05-evening-lantern.wav', title: 'Вечерний фонарь · фортепиано и колокол', mood: 'calm',
+    desc: 'Тёплые аккорды в духе фортепиано, тихие колокола, светлая грусть.' },
+  { n: 6, file: '06-oni-assault.wav', title: 'Атака Они · тайко и медь', mood: 'dynamic',
+    desc: 'Тяжёлые барабаны, рычащие медные стабы, быстрое кото-остинато. Прямой боевой напор.' },
+  { n: 7, file: '07-shinobi.wav', title: 'Синоби · быстрое арпеджио', mood: 'dynamic',
+    desc: 'Скоростные 16-е, шейкеры, пульсирующий бас, редкие акценты флейты. Ощущение погони.' },
+  { n: 8, file: '08-sky-battle.wav', title: 'Небесный бой · 140 BPM', mood: 'dynamic',
+    desc: 'Быстрый ритм, взлетающий синтезаторный лид, мощная бочка. Самый «аниме-опенинг».' },
+  { n: 9, file: '09-steel-garden.wav', title: 'Стальной сад · индустриальный пульс', mood: 'dynamic',
+    desc: 'Механический пульс, жёсткий бас, сбитый ритм, металлические удары. Для обороны базы.' },
+  { n: 10, file: '10-last-petal.wav', title: 'Последний лепесток · финальный бой', mood: 'dynamic',
+    desc: 'Эпично и медленнее: хор-пэд, тяжёлые барабаны, нарастающие струнные. Для миссии с сёгуном.' }
+];
+for (const t of tracks) {
+  const card = document.createElement('div');
+  card.className = 'card';
+  card.innerHTML = `<header><span class="num">${t.n}</span><h3>${t.title}</h3></header>` +
+    `<p>${t.desc}</p>` +
+    `<audio controls preload="none" src="${t.file}"></audio>`;
+  document.getElementById(t.mood).appendChild(card);
+}
+</script>
+</body>
+</html>
