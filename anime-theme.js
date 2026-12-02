@@ -140,7 +140,15 @@
     'm2-1': 'assets/voices/anime/m2-1.mp3',
     'm2-2': 'assets/voices/anime/m2-2.mp3',
     'm3-0': 'assets/voices/anime/m3-0.mp3',
-    'm3-1': 'assets/voices/anime/m3-1.mp3'
+    'm3-1': 'assets/voices/anime/m3-1.mp3',
+    'm4-0': 'assets/voices/anime/m4-0.mp3',
+    'm4-1': 'assets/voices/anime/m4-1.mp3',
+    'm5-0': 'assets/voices/anime/m5-0.mp3',
+    'm6-0': 'assets/voices/anime/m6-0.mp3',
+    'm7-0': 'assets/voices/anime/m7-0.mp3',
+    'm8-0': 'assets/voices/anime/m8-0.mp3',
+    'm9-0': 'assets/voices/anime/m9-0.mp3',
+    'm9-4': 'assets/voices/anime/m9-4.mp3'
   };
 
   const EMPEROR_LINES = {
@@ -237,7 +245,7 @@
     };
     images[key] = img;
   }
-  loadImage('terrain', 'assets/anime/terrain.jpg');
+  loadImage('terrain', 'assets/anime/terrain-gardens.jpg');
   loadImage('soldier', 'assets/anime/units/soldier-sprite.png');
   loadImage('infantry', 'assets/anime/units/infantry-sprite.png');
   loadImage('trooper', 'assets/anime/units/trooper-sprite.png');
@@ -428,6 +436,37 @@
   const baseDrawBuilding = drawBuilding;
   const baseRender = render;
 
+  // A full-map overview made squads a few pixels tall, especially on phones. Zoom in until a
+  // tank is roughly 45-60 screen pixels, and always start on the player's own castle.
+  const baseResize = resize;
+  function animeZoom() {
+    if (!(CW > 0 && CH > 0)) return 1.1;
+    // "Cover" instead of "contain": the painted garden always fills the canvas, so no empty
+    // backdrop shows and squads are as large as the screen allows.
+    const contain = Math.min(CW / WW, CH / WH);
+    const cover = Math.max(CW / WW, CH / WH);
+    return Math.min(4.2, Math.max(1, cover / contain));
+  }
+  resize = function () {
+    baseResize();
+    if (current !== 'anime') return;
+    const zoom = animeZoom();
+    if (Math.abs(camera.zoom - zoom) > .01) { camera.zoom = zoom; baseResize(); }
+  };
+
+  function focusPlayerCastle() {
+    const castle = buildings.find(b => b.owner === 0 && b.kind === 'yard' && !b.dead);
+    if (!castle) return;
+    camera.x = castle.x; camera.y = castle.y;
+  }
+
+  const baseStartGame = startGame;
+  startGame = function (a, b2, c3) {
+    const result = baseStartGame(a, b2, c3);
+    if (current === 'anime') { try { resize(); focusPlayerCastle(); } catch (e) { /* keep default view */ } }
+    return result;
+  };
+
   function imageReady(img) { return img && img.complete && img.naturalWidth > 0; }
 
   function torii(c, x, y, scale = 1, color = '#b83b51') {
@@ -462,40 +501,31 @@
   drawTerrain = function () {
     if (current !== 'anime' || !imageReady(images.terrain)) return baseDrawTerrain();
     const img = images.terrain;
-    const scale = Math.max(WW / img.naturalWidth, WH / img.naturalHeight);
+    // Slight overscan keeps the painted garden under the camera on any aspect ratio.
+    const scale = Math.max(WW / img.naturalWidth, WH / img.naturalHeight) * 1.38;
     const w = img.naturalWidth * scale, h = img.naturalHeight * scale;
     tc.clearRect(0, 0, WW, WH);
     tc.drawImage(img, (WW - w) / 2, (WH - h) / 2, w, h);
-    const wash = tc.createLinearGradient(0, 0, WW, WH);
-    wash.addColorStop(0, 'rgba(26,28,64,.16)'); wash.addColorStop(.55, 'rgba(54,26,66,.04)'); wash.addColorStop(1, 'rgba(18,38,50,.2)');
+    // Light wash keeps the rice terraces readable without drowning the units.
+    tc.fillStyle = 'rgba(245,251,255,.10)'; tc.fillRect(0, 0, WW, WH);
+    const wash = tc.createLinearGradient(0, 0, 0, WH);
+    wash.addColorStop(0, 'rgba(150,205,225,.10)'); wash.addColorStop(.55, 'rgba(255,255,255,0)'); wash.addColorStop(1, 'rgba(120,170,160,.12)');
     tc.fillStyle = wash; tc.fillRect(0, 0, WW, WH);
-    // Garden paths and old torii landmarks.
-    tc.strokeStyle = '#e8c9b34a'; tc.lineWidth = 15; tc.setLineDash([28, 22]);
-    tc.beginPath(); tc.moveTo(280, 760); tc.bezierCurveTo(720, 490, 1090, 880, 1510, 580); tc.bezierCurveTo(1810, 380, 2050, 450, 2240, 620); tc.stroke(); tc.setLineDash([]);
-    torii(tc, 365, 690, 1.15); torii(tc, 1515, 583, .85, '#9d3850'); torii(tc, 2100, 1110, 1.1);
-    [[170, 480, 1.1], [540, 1080, 1.3], [830, 300, .8], [1160, 510, 1.1], [1430, 1030, 1.25], [1770, 770, .9], [2150, 330, 1.15], [2240, 1320, 1.3]].forEach((p, i) => sakuraTree(tc, p[0], p[1], p[2], i));
-    // The harvestable resource is drawn where the original economy expects it.
+    // The harvestable resource stays exactly where the economy expects it.
     spicePatches.forEach((p, index) => {
       tc.save(); tc.translate(p.x, p.y); tc.scale(1, p.ry / p.rx);
-      const glow = tc.createRadialGradient(0, 0, 10, 0, 0, p.rx);
-      glow.addColorStop(0, 'rgba(244,122,181,.34)'); glow.addColorStop(.65, 'rgba(198,86,161,.12)'); glow.addColorStop(1, 'rgba(160,70,150,0)');
+      const glow = tc.createRadialGradient(0, 0, 8, 0, 0, p.rx);
+      glow.addColorStop(0, 'rgba(248,150,196,.42)'); glow.addColorStop(.62, 'rgba(226,120,180,.18)'); glow.addColorStop(1, 'rgba(200,100,170,0)');
       ellipse(tc, 0, 0, p.rx, p.rx, glow); tc.restore();
-      for (let i = 0; i < 26; i++) {
-        const a = i * 2.399 + index, r = Math.sqrt((i + 1) / 27);
-        crystal(tc, p.x + Math.cos(a) * p.rx * r * .82, p.y + Math.sin(a) * p.ry * r * .78, 3 + (i * 7 % 7), i + index);
+      for (let i = 0; i < 22; i++) {
+        const a = i * 2.399 + index, r = Math.sqrt((i + 1) / 23);
+        crystal(tc, p.x + Math.cos(a) * p.rx * r * .78, p.y + Math.sin(a) * p.ry * r * .74, 3 + (i * 7 % 6), i + index);
       }
     });
-    // Petal litter, deterministic so the tactical map remains stable.
-    for (let i = 0; i < 2400; i++) {
-      const x = (Math.sin(i * 127.1) * 43758.5453 % 1 + 1) % 1 * WW;
-      const y = (Math.sin(i * 311.7 + 17) * 24634.6345 % 1 + 1) % 1 * WH;
-      tc.save(); tc.translate(x, y); tc.rotate(i * 1.7);
-      ellipse(tc, 0, 0, 1.2 + i % 2, .7 + i % 3 * .25, i % 3 ? '#f6bfd32e' : '#ffe5ee42');
-      tc.restore();
-    }
-    tc.save(); tc.textAlign = 'center'; tc.fillStyle = '#f9dce88c';
-    tc.font = '18px "IBM Plex Mono", monospace'; tc.fillText('Х А Н А С А К И   ·   С А Д О В Ы Й   С Е К Т О Р', 1120, 1010);
-    tc.font = '12px "IBM Plex Mono", monospace'; tc.fillText('СЕВЕРНЫЕ ВРАТА · 07', 330, 330);
+    tc.save(); tc.textAlign = 'center';
+    tc.fillStyle = 'rgba(52,74,86,.55)';
+    tc.font = '17px "IBM Plex Mono", monospace'; tc.fillText('Х А Н А С А К И   ·   Р И С О В Ы Е   Т Е Р Р А С Ы', 1180, 1438);
+    tc.font = '11px "IBM Plex Mono", monospace'; tc.fillText('ВЕРХНИЕ САДЫ · СЕКТОР 07', 420, 1452);
     tc.restore();
   };
 
@@ -750,7 +780,13 @@
       const art = tintedSprite(u.kind, sprite, u.owner, u.ally);
       c.save(); c.translate(u.x || 0, u.y || 0);
       if (d.group === 'air' && !icon) c.translate(0, Math.sin(t * 2 + (u.id || 0)) * 3);
-      if (d.group !== 'air' && !icon) ellipse(c, 2, h * .38, w * .40, Math.max(4, h * .10), 'rgba(18,16,40,.42)');
+      if (d.group !== 'air' && !icon) {
+        ellipse(c, 2, h * .40, w * .40, Math.max(4, h * .10), 'rgba(22,20,44,.34)');
+        // Owner marker keeps squads readable on the bright garden terrain.
+        c.beginPath(); c.ellipse(2, h * .38, w * .34, Math.max(3, h * .085), 0, 0, Math.PI * 2);
+        c.strokeStyle = u.owner === 1 ? 'rgba(232,78,96,.75)' : u.ally ? 'rgba(58,208,176,.7)' : 'rgba(74,140,232,.7)';
+        c.lineWidth = 2.2; c.stroke();
+      }
       const angle = u.angle || 0; if (Math.cos(angle) < 0) c.scale(-1, 1);
       if (icon) c.scale(1.35, 1.35);
       c.drawImage(art || images[sprite], -w / 2, -h / 2, w, h);
@@ -803,6 +839,12 @@
 
   // Floating screen-space sakura petals complete the anime battlefield.
   render = function (t) {
+    if (current === 'anime') {
+      // Keep the view inside the painted map so the empty backdrop never shows.
+      const halfW = CW / (2 * scale), halfH = CH / (2 * scale);
+      camera.x = halfW * 2 >= WW ? WW / 2 : Math.min(WW - halfW, Math.max(halfW, camera.x));
+      camera.y = halfH * 2 >= WH ? WH / 2 : Math.min(WH - halfH, Math.max(halfH, camera.y));
+    }
     baseRender(t);
     if (current !== 'anime') return;
     ctx.save();
@@ -888,6 +930,146 @@
     if (!G || G.mission !== 'campaign') return 'harkonnen';
     const name = CAMPAIGN[G.campaignIndex].enemy;
     return name.includes('Император') || name.includes('Кагэ') ? 'imperium' : name.includes('Кицунэ') ? 'ordos' : 'harkonnen';
+  };
+
+  // Anime score ---------------------------------------------------------------
+  // A small adaptive orchestra: koto plucks, shakuhachi-like flute, taiko drums and a soft
+  // string pad. The scene (intro / calm / battle) changes instruments, tempo and harmony the
+  // same way the base game switches its themes.
+  const CHORDS = [
+    [57, 60, 64, 67], // Am7
+    [53, 57, 60, 65], // Fmaj7
+    [48, 52, 55, 59], // C
+    [55, 59, 62, 66]  // G
+  ];
+  const MELODY = [69, 72, 74, 76, 79, 81, 79, 76, 74, 72];
+
+  let animeNextNote = 0, animeStep = 0, animeSceneKey = '', noiseBuffer = null;
+
+  function musicAudioReady() {
+    return typeof audio !== 'undefined' && audio && musicBus && audio.state === 'running' && !document.hidden;
+  }
+
+  function koto(midi, when, dur, vol) {
+    const f = 440 * Math.pow(2, (midi - 69) / 12);
+    for (const [type, detune, v] of [['triangle', 0, 1], ['sine', 12, .35]]) {
+      const o = audio.createOscillator(), g = audio.createGain();
+      o.type = type;
+      o.frequency.setValueAtTime(f * Math.pow(2, detune / 1200), when);
+      g.gain.setValueAtTime(.0001, when);
+      g.gain.linearRampToValueAtTime(vol * v, when + .008);
+      g.gain.exponentialRampToValueAtTime(.0001, when + dur);
+      o.connect(g); g.connect(musicBus);
+      o.start(when); o.stop(when + dur + .03);
+    }
+  }
+
+  function flute(midi, when, dur, vol) {
+    const f = 440 * Math.pow(2, (midi - 69) / 12);
+    const o = audio.createOscillator(), g = audio.createGain();
+    o.type = 'sine';
+    o.frequency.setValueAtTime(f * .995, when);
+    o.frequency.linearRampToValueAtTime(f, when + .06);
+    o.frequency.linearRampToValueAtTime(f * .997, when + dur);
+    g.gain.setValueAtTime(.0001, when);
+    g.gain.linearRampToValueAtTime(vol, when + .07);
+    g.gain.exponentialRampToValueAtTime(.0001, when + dur);
+    o.connect(g); g.connect(musicBus);
+    o.start(when); o.stop(when + dur + .03);
+  }
+
+  function taiko(when, vol, high) {
+    const o = audio.createOscillator(), g = audio.createGain();
+    o.type = 'sine';
+    o.frequency.setValueAtTime(high ? 190 : 130, when);
+    o.frequency.exponentialRampToValueAtTime(high ? 92 : 52, when + (high ? .07 : .16));
+    g.gain.setValueAtTime(vol, when);
+    g.gain.exponentialRampToValueAtTime(.0001, when + (high ? .12 : .26));
+    o.connect(g); g.connect(musicBus);
+    o.start(when); o.stop(when + .3);
+    if (typeof audio.createBuffer === 'function' && typeof audio.createBufferSource === 'function') {
+      if (!noiseBuffer) {
+        noiseBuffer = audio.createBuffer(1, Math.floor(audio.sampleRate * .12), audio.sampleRate);
+        const data = noiseBuffer.getChannelData(0);
+        for (let i = 0; i < data.length; i++) data[i] = (Math.random() * 2 - 1) * (1 - i / data.length);
+      }
+      const src = audio.createBufferSource(), ng = audio.createGain();
+      src.buffer = noiseBuffer;
+      ng.gain.setValueAtTime(vol * .5, when);
+      ng.gain.exponentialRampToValueAtTime(.0001, when + .1);
+      src.connect(ng); ng.connect(musicBus);
+      src.start(when); src.stop(when + .13);
+    }
+  }
+
+  function pad(notes, when, dur, vol) {
+    for (const midi of notes) {
+      const o = audio.createOscillator(), g = audio.createGain();
+      o.type = 'sawtooth';
+      o.frequency.setValueAtTime(440 * Math.pow(2, (midi - 69) / 12), when);
+      g.gain.setValueAtTime(.0001, when);
+      g.gain.linearRampToValueAtTime(vol, when + .18);
+      g.gain.exponentialRampToValueAtTime(.0001, when + dur);
+      if (typeof audio.createBiquadFilter === 'function') {
+        const f = audio.createBiquadFilter();
+        f.type = 'lowpass';
+        f.frequency.setValueAtTime(900, when);
+        f.frequency.linearRampToValueAtTime(2100, when + dur * .6);
+        o.connect(f); f.connect(g);
+      } else {
+        o.connect(g);
+      }
+      g.connect(musicBus);
+      o.start(when); o.stop(when + dur + .05);
+    }
+  }
+
+  function bell(when, vol) {
+    koto(84, when, .9, vol);
+    koto(88, when + .04, .7, vol * .5);
+  }
+
+  function animeMusicTick() {
+    if (!musicOn) return;
+    if (!musicAudioReady()) { animeNextNote = 0; activeMusicTheme = ''; return; }
+    const scene = musicScene();
+    const now = audio.currentTime;
+    const variation = typeof musicVariation === 'function' ? musicVariation() || 0 : 0;
+    const shift = [0, 2, 3, 5, 7, -2, 1, 4, 6][variation % 9];
+    const step = scene === 'battle' ? .145 : scene === 'intro' ? .46 : .30;
+    const volume = modalOpen && scene !== 'intro' ? .10 : scene === 'battle' ? .18 : .16;
+    musicBus.gain.setTargetAtTime(scene === 'silent' ? 0 : volume, now, .5);
+    if (scene === 'silent') { animeNextNote = 0; return; }
+    const key = scene + ':' + shift;
+    if (key !== animeSceneKey) { animeSceneKey = key; animeStep = 0; animeNextNote = now + .05; activeMusicTheme = 'anime:' + key; }
+    if (!animeNextNote || animeNextNote < now - .6) animeNextNote = now + .05;
+    while (animeNextNote < now + .2) {
+      const t = animeNextNote;
+      const bar = Math.floor(animeStep / 8) % 4;
+      const chord = CHORDS[bar].map(n => n + shift);
+      if (scene === 'intro') {
+        if (animeStep % 8 === 0) { bell(t, .05); pad(chord, t, step * 8 * .95, .012); }
+        if (animeStep % 2 === 0) flute(MELODY[(animeStep / 2) % MELODY.length] + 7 + shift, t, step * 1.8, .055);
+      } else if (scene === 'battle') {
+        taiko(t, animeStep % 4 === 0 ? .10 : .05, animeStep % 2 === 1);
+        koto(chord[animeStep % 4] + 12, t, .13, .045);
+        if (animeStep % 8 === 0) pad(chord, t, step * 7, .02);
+        if (animeStep % 16 === 8) flute(chord[3] + 12, t, step * 3, .04);
+      } else {
+        koto(chord[(animeStep + bar) % 4] + 12, t, .42, .05);
+        if (animeStep % 8 === 0) { pad(chord, t, step * 8, .015); taiko(t, .045, false); }
+        if (animeStep % 16 === 4) flute(MELODY[(animeStep / 4) % MELODY.length] + shift, t, step * 2.2, .045);
+        if (animeStep % 8 === 6) bell(t, .028);
+      }
+      animeNextNote += step;
+      animeStep++;
+    }
+  }
+
+  const baseUpdateMusic = updateMusic;
+  updateMusic = function () {
+    if (current !== 'anime') return baseUpdateMusic();
+    try { animeMusicTick(); } catch (e) { baseUpdateMusic(); }
   };
 
   const baseShowMissionDescription = showMissionDescription;
