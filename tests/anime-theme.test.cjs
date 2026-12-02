@@ -50,7 +50,7 @@ w.speechSynthesis = { getVoices: () => [], speak: u => w.speechLog.push(u), canc
 
 const inline = html.split('<script>').map(chunk => chunk.split('</script>')[0]).sort((a, b) => b.length - a.length)[0];
 const anime = fs.readFileSync(path.join(__dirname, '../anime-theme.js'), 'utf8');
-w.eval(inline + '\n' + anime + '\n;window.game={UNIT,BUILD,CAMPAIGN,MISSIONS,DIALOGUE_PORTRAITS,RECORDED_VOICES,updateMusic,musicScene,camera,buildings,units,get activeMusicTheme(){return activeMusicTheme},get modalOpen(){return modalOpen},set modalOpen(v){modalOpen=v},get lastCombatTime(){return lastCombatTime},set lastCombatTime(v){lastCombatTime=v},$,startGame,openMissionDialogue,finishDialogue,recordedVoiceKey,drawTerrain,drawUnit,drawBuilding,render,renderProduction,renderArchive,updateUI,get G(){return G},get dialogueLines(){return dialogueLines},get dialogueIndex(){return dialogueIndex},set dialogueIndex(v){dialogueIndex=v}};');
+w.eval(inline + '\n' + anime + '\n;window.game={UNIT,BUILD,CAMPAIGN,MISSIONS,DIALOGUE_PORTRAITS,RECORDED_VOICES,updateMusic,musicScene,camera,buildings,units,shoot,get activeMusicTheme(){return activeMusicTheme},get modalOpen(){return modalOpen},set modalOpen(v){modalOpen=v},get lastCombatTime(){return lastCombatTime},set lastCombatTime(v){lastCombatTime=v},$,startGame,openMissionDialogue,finishDialogue,recordedVoiceKey,drawTerrain,drawUnit,drawBuilding,render,renderProduction,renderArchive,updateUI,get G(){return G},get dialogueLines(){return dialogueLines},get dialogueIndex(){return dialogueIndex},set dialogueIndex(v){dialogueIndex=v}};');
 const game = w.game;
 
 function assert(value, message) { if (!value) throw new Error(message); }
@@ -126,6 +126,22 @@ game.$('themeToggle').click();
 assert(w.document.documentElement.dataset.theme === 'anime', 'anime can be restored');
 assert(w.localStorage.getItem('dune-remake-world-theme') === 'anime', 'anime choice persisted');
 assert(game.UNIT.harvester.price === 450 && game.BUILD.factory.hp === 1100, 'economy and building stats unchanged');
+
+// Animation: movement leaves dust and tread marks, firing sets recoil and a flash.
+const mover = game.units.find(u => u.owner === 0 && u.kind === 'tank');
+assert(mover, 'player tank exists');
+mover.x = 700; mover.y = 600;
+game.render(10);
+mover.x = 730; mover.y = 604;
+game.render(10.1);
+assert(mover.__moving === true && mover.__speed > 8, 'movement is detected');
+assert(w.__animeAnim.particles.length > 0, 'dust particles spawn while driving');
+assert(w.__animeAnim.tracksPainted === true, 'tread marks are painted');
+const victim = game.units.find(u => u.owner === 1) || mover;
+game.shoot(mover, victim, game.UNIT.tank);
+assert(mover.__shot > 0, 'firing records a recoil timestamp');
+game.render(10.15);
+assert(w.__animeAnim.particles.length > 0, 'muzzle smoke is emitted');
 
 // Anime score: a different arrangement per scene, all driven by the synthesizer.
 w.noteCount = 0;
