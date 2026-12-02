@@ -665,7 +665,28 @@
   }
 
   // Debug hook for tests and for poking at the animation state in a browser console.
-  window.__animeAnim = { particles, motion, get tracksPainted() { return !!trackCanvas; } };
+  window.__animeAnim = {
+    particles, motion,
+    get shake() { return shake; },
+    get tracksPainted() { return !!trackCanvas; },
+    blast(x, y, size = 40) { effects.push({ type: 'explosion', x, y, life: .55, max: .55, size }); }
+  };
+
+  const seenBlasts = new WeakSet();
+  let shake = 0;
+  function updateShake() {
+    for (const e of effects) {
+      if (e.type !== 'explosion' || seenBlasts.has(e)) continue;
+      seenBlasts.add(e);
+      const power = Math.min(1, (e.size || 30) / 45);
+      shake = Math.max(shake, power);
+      for (let i = 0; i < 6; i++) {
+        const a = i / 6 * Math.PI * 2;
+        puff(e.x + Math.cos(a) * 10, e.y + Math.sin(a) * 6, Math.cos(a) * 40, Math.sin(a) * 26 - 12, 3 + Math.random() * 3, .45, 'spark', '#ffc98a');
+      }
+    }
+    shake = Math.max(0, shake - .06);
+  }
 
   const baseShoot = shoot;
   shoot = function (u, target, d) {
@@ -1128,12 +1149,19 @@
 
   // Floating screen-space sakura petals complete the anime battlefield.
   render = function (t) {
+    let shakeBack = null;
     if (current === 'anime') {
-      try { updateAnimations(t); } catch (e) { /* never block the frame loop */ }
+      try { updateAnimations(t); updateShake(); } catch (e) { /* never block the frame loop */ }
       // Keep the view inside the painted map so the empty backdrop never shows.
       const halfW = CW / (2 * scale), halfH = CH / (2 * scale);
       camera.x = halfW * 2 >= WW ? WW / 2 : Math.min(WW - halfW, Math.max(halfW, camera.x));
       camera.y = halfH * 2 >= WH ? WH / 2 : Math.min(WH - halfH, Math.max(halfH, camera.y));
+      if (shake > .01) {
+        const amount = 9 * shake;
+        shakeBack = { x: camera.x, y: camera.y };
+        camera.x += (Math.random() - .5) * amount;
+        camera.y += (Math.random() - .5) * amount * .7;
+      }
     }
     baseRender(t);
     if (current !== 'anime') return;
@@ -1146,6 +1174,7 @@
     }
     ctx.restore();
     try { drawParticleLayer(); } catch (e) { /* ignore */ }
+    if (shakeBack) { camera.x = shakeBack.x; camera.y = shakeBack.y; }
   };
 
   // Text, dialogue and UI hooks ------------------------------------------------

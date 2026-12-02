@@ -143,6 +143,14 @@ assert(mover.__shot > 0, 'firing records a recoil timestamp');
 game.render(10.15);
 assert(w.__animeAnim.particles.length > 0, 'muzzle smoke is emitted');
 
+// Heavy explosions shake the camera and throw sparks.
+w.__animeAnim.blast(700, 600, 45);
+game.render(10.2);
+const shakePeak = w.__animeAnim.shake;
+assert(shakePeak > 0, 'explosions shake the camera');
+game.render(10.4);
+assert(w.__animeAnim.shake < shakePeak, 'shake decays');
+
 // Anime score: a different arrangement per scene, all driven by the synthesizer.
 w.noteCount = 0;
 w.document.getElementById('dialogueScreen').hidden = true;
