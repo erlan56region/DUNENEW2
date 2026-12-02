@@ -48,7 +48,7 @@ w.speechLog = [];
 w.SpeechSynthesisUtterance = class { constructor(text) { this.text = text; } };
 w.speechSynthesis = { getVoices: () => [], speak: u => w.speechLog.push(u), cancel() {}, addEventListener() {} };
 
-const inline = html.split('<script>')[1].split('</script>')[0];
+const inline = html.split('<script>').map(chunk => chunk.split('</script>')[0]).sort((a, b) => b.length - a.length)[0];
 const anime = fs.readFileSync(path.join(__dirname, '../anime-theme.js'), 'utf8');
 w.eval(inline + '\n' + anime + '\n;window.game={UNIT,BUILD,CAMPAIGN,MISSIONS,DIALOGUE_PORTRAITS,RECORDED_VOICES,$,startGame,openMissionDialogue,finishDialogue,recordedVoiceKey,drawTerrain,drawUnit,drawBuilding,render,renderProduction,renderArchive,updateUI,get G(){return G},get dialogueLines(){return dialogueLines},get dialogueIndex(){return dialogueIndex},set dialogueIndex(v){dialogueIndex=v}};');
 const game = w.game;

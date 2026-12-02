@@ -53,6 +53,24 @@ nav{height:100%;display:flex;align-items:stretch;gap:31px}nav button{background:
 </style>
 </head>
 <body>
+<div id="bootSplash" aria-hidden="true">
+<div class="boot-card"><div class="boot-mark">NEO·YAMATO</div><div class="boot-sub">САДОВЫЙ СЕКТОР · ЗАГРУЗКА МИРА</div><div class="boot-bar"><i></i></div><div class="boot-hint">Если экран не меняется — подождите пару секунд, мир прорисовывается.</div></div>
+</div>
+<script>
+(function(){function hide(){var s=document.getElementById('bootSplash');if(!s)return;s.classList.add('done');setTimeout(function(){if(s.parentNode)s.parentNode.removeChild(s)},600)}window.addEventListener('load',hide);setTimeout(hide,7000)})();
+</script>
+<style>
+#bootSplash{position:fixed;inset:0;z-index:9999;display:grid;place-items:center;background:radial-gradient(circle at 50% 35%,#2a2f52 0%,#161a2c 45%,#0b0d16 100%);transition:opacity .55s ease;color:#f7e6ee;font-family:Montserrat,Arial,sans-serif}
+#bootSplash.done{opacity:0;pointer-events:none}
+#bootSplash .boot-card{text-align:center;animation:bootIn .7s ease both}
+#bootSplash .boot-mark{font:800 34px Oswald,Montserrat,sans-serif;letter-spacing:8px;color:#ffd6e4;text-shadow:0 0 26px rgba(255,150,190,.55)}
+#bootSplash .boot-sub{margin-top:10px;font-size:10px;letter-spacing:4px;color:#a9b6e0}
+#bootSplash .boot-bar{width:220px;height:3px;margin:22px auto 0;background:rgba(255,255,255,.14);overflow:hidden;border-radius:2px}
+#bootSplash .boot-bar i{display:block;height:100%;width:40%;background:linear-gradient(90deg,#ff9fc0,#8ff3e1);animation:bootSlide 1.15s ease-in-out infinite}
+#bootSplash .boot-hint{margin-top:16px;font-size:9px;letter-spacing:1px;color:#7d86a8}
+@keyframes bootSlide{0%{transform:translateX(-110%)}100%{transform:translateX(320%)}}
+@keyframes bootIn{from{opacity:0;transform:translateY(10px)}to{opacity:1;transform:none}}
+</style>
 <svg class="sprite" aria-hidden="true"><defs>
 <symbol id="i-spice" viewBox="0 0 24 24"><path d="m12 2 7 6-3 12H8L5 8Z M5 8h14M12 2 9 8l3 12 3-12Z"/></symbol>
 <symbol id="i-bolt" viewBox="0 0 24 24"><path d="m13 2-8 12h6l-1 8 9-13h-7Z"/></symbol>

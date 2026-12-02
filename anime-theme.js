@@ -209,6 +209,7 @@
     if (EXACT[value]) return EXACT[value];
     let out = value;
     for (const pair of TOKENS) out = out.replace(pair[0], pair[1]);
+    out = out.replace(/NEO-YAMATO(\s*II)\b/g, 'NEO-YAMATO');
     return out;
   }
 
@@ -241,6 +242,16 @@
   loadImage('infantry', 'assets/anime/units/infantry-sprite.png');
   loadImage('trooper', 'assets/anime/units/trooper-sprite.png');
   loadImage('tank', 'assets/anime/units/tank-sprite.png');
+  loadImage('trike', 'assets/anime/units/trike-sprite.png');
+  loadImage('quad', 'assets/anime/units/quad-sprite.png');
+  loadImage('siege', 'assets/anime/units/siege-sprite.png');
+  loadImage('launcher', 'assets/anime/units/launcher-sprite.png');
+  loadImage('sonic', 'assets/anime/units/sonic-sprite.png');
+  loadImage('devastator', 'assets/anime/units/devastator-sprite.png');
+  loadImage('harvester', 'assets/anime/units/harvester-sprite.png');
+  loadImage('ornithopter', 'assets/anime/units/ornithopter-sprite.png');
+  loadImage('carryall', 'assets/anime/units/carryall-sprite.png');
+  loadImage('frigate', 'assets/anime/units/frigate-sprite.png');
 
   let current = 'dune';
   let savedTheme = 'anime';
@@ -297,9 +308,16 @@
 
   function applyStaticText() {
     const anime = current === 'anime';
+    const brandNode = document.querySelector('.brand-logo');
+    if (brandNode && !brandNode.dataset.originalHtml) brandNode.dataset.originalHtml = brandNode.innerHTML;
     for (const item of staticText) item.node.nodeValue = anime ? animeText(item.original) : item.original;
     for (const item of staticAttrs) item.el.setAttribute(item.attr, anime ? animeText(item.original) : item.original);
     document.title = anime ? 'NEO-YAMATO · Сага о клане Аои' : original.title;
+    const brand = document.querySelector('.brand-logo');
+    if (brand) {
+      if (anime) brand.innerHTML = 'NEO-YAMATO';
+      else if (brand.dataset.originalHtml) brand.innerHTML = brand.dataset.originalHtml;
+    }
     const themeMeta = document.querySelector('meta[name="theme-color"]');
     if (themeMeta) themeMeta.setAttribute('content', anime ? '#11152a' : '#191c16');
     const backdrop = document.querySelector('.intro-backdrop');
@@ -332,6 +350,47 @@
     }
   }
 
+  // Intro screen: anime cast strip + a one-tap voice check, so the art and the
+  // Russian recordings are obvious before the battle starts.
+  const CAST = [
+    ['mentor', 'Кэйто', 'тактик клана'],
+    ['officer', 'Аой', 'офицер штаба'],
+    ['scout', 'Каэдэ', 'куноити'],
+    ['emperor', 'Кагэ', 'сёгун']
+  ];
+  let introExtras = null;
+  function buildIntroExtras() {
+    const panel = document.querySelector('.cinema-panel');
+    if (!panel || introExtras) return;
+    const cast = document.createElement('div');
+    cast.className = 'anime-cast';
+    cast.innerHTML = CAST.map(([key, name, role]) =>
+      `<figure class="anime-cast-item"><img src="assets/anime/portraits/${key}.jpg" alt="${name}" loading="lazy"><figcaption><b>${name}</b><span>${role}</span></figcaption></figure>`
+    ).join('');
+    const actions = panel.querySelector('.cinema-actions');
+    const voice = document.createElement('button');
+    voice.type = 'button';
+    voice.className = 'anime-voice-test';
+    voice.textContent = '🔊 Проверить русскую озвучку';
+    voice.addEventListener('click', () => {
+      try {
+        const audio = new Audio(ANIME_RECORDED['m1-0']);
+        audio.volume = 1;
+        audio.play().catch(() => { voice.textContent = '🔇 Браузер заблокировал звук — нажмите ещё раз'; });
+      } catch (e) { /* ignore */ }
+    });
+    panel.insertBefore(cast, actions || null);
+    if (actions) actions.appendChild(voice); else panel.appendChild(voice);
+    introExtras = { cast, voice };
+  }
+  function updateIntroExtras() {
+    buildIntroExtras();
+    if (!introExtras) return;
+    const show = current === 'anime';
+    introExtras.cast.style.display = show ? '' : 'none';
+    introExtras.voice.style.display = show ? '' : 'none';
+  }
+
   function applyTheme(name, persist = true) {
     current = name === 'dune' ? 'dune' : 'anime';
     document.documentElement.dataset.theme = current;
@@ -342,6 +401,7 @@
     } else {
       drawTerrain();
     }
+    updateIntroExtras();
     refreshUI();
     syncControls();
     if (persist) {
@@ -392,7 +452,7 @@
   }
 
   function crystal(c, x, y, size, seed = 0) {
-    const colors = ['#f48bb5', '#d96ca5', '#ffc2d8', '#a96ac4'];
+    const colors = ['#f9a6c6', '#ef7fb0', '#ffd0e2', '#d98cc6'];
     c.save(); c.translate(x, y); c.rotate((seed % 5 - 2) * .09);
     poly(c, [[0, -size], [size * .55, -size * .25], [size * .38, size * .6], [0, size], [-size * .45, size * .45], [-size * .55, -size * .2]], colors[seed % colors.length], '#743e79');
     line(c, 0, -size + 2, 0, size - 2, '#ffe0ec88', 1);
@@ -420,9 +480,9 @@
       const glow = tc.createRadialGradient(0, 0, 10, 0, 0, p.rx);
       glow.addColorStop(0, 'rgba(244,122,181,.34)'); glow.addColorStop(.65, 'rgba(198,86,161,.12)'); glow.addColorStop(1, 'rgba(160,70,150,0)');
       ellipse(tc, 0, 0, p.rx, p.rx, glow); tc.restore();
-      for (let i = 0; i < 34; i++) {
-        const a = i * 2.399 + index, r = Math.sqrt((i + 1) / 35);
-        crystal(tc, p.x + Math.cos(a) * p.rx * r * .82, p.y + Math.sin(a) * p.ry * r * .78, 4 + (i * 7 % 11), i + index);
+      for (let i = 0; i < 26; i++) {
+        const a = i * 2.399 + index, r = Math.sqrt((i + 1) / 27);
+        crystal(tc, p.x + Math.cos(a) * p.rx * r * .82, p.y + Math.sin(a) * p.ry * r * .78, 3 + (i * 7 % 7), i + index);
       }
     });
     // Petal litter, deterministic so the tactical map remains stable.
@@ -439,75 +499,230 @@
     tc.restore();
   };
 
-  function drawAnimeBuilding(c, b, t = 0, icon = false) {
-    const d = BUILD[b.kind]; if (!d) return;
-    const w = d.w, h = d.h, own = b.owner !== 1;
-    const wall = own ? '#d9dde2' : '#514351', shade = own ? '#8798ad' : '#332b3b';
-    const roof = own ? '#314b70' : '#713344', roof2 = own ? '#517ca0' : '#a34c59';
-    const accent = own ? '#ef7fa5' : '#ff9c72', glass = own ? '#8ff3e1' : '#ffb084';
-    c.save(); c.translate(b.x || 0, b.y || 0);
-    if (!icon) { ellipse(c, 5, h * .35, w * .62, h * .25, '#17152655'); rect(c, -w / 2 - 6, h / 2 - 2, w + 12, 9, '#25233888'); }
-    // Cel-shaded body and a curved Japanese roof.
-    rect(c, -w / 2 + 3, -h / 2 + 12, w - 6, h - 14, shade);
-    rect(c, -w / 2 + 6, -h / 2 + 10, w - 12, h - 22, wall);
-    c.beginPath(); c.moveTo(-w / 2 - 8, -h / 2 + 13); c.quadraticCurveTo(0, -h / 2 - 18, w / 2 + 8, -h / 2 + 13); c.lineTo(w / 2 + 2, -h / 2 + 4); c.quadraticCurveTo(0, -h / 2 - 7, -w / 2 - 2, -h / 2 + 4); c.closePath(); c.fillStyle = roof; c.fill(); c.strokeStyle = '#202238'; c.lineWidth = 2; c.stroke();
-    line(c, -w / 2, -h / 2 + 11, w / 2, -h / 2 + 11, roof2, 3);
-    for (let x = -w / 2 + 12; x < w / 2 - 6; x += 17) rect(c, x, -h / 2 + 14, 3, h - 26, shade);
-    if (b.kind === 'yard') {
-      rect(c, -w * .28, -h * .68, w * .56, h * .42, wall); rect(c, -w * .34, -h * .69, w * .68, 8, roof);
-      rect(c, -7, -h * .57, 14, h * .29, glass); torii(c, 0, -h * .7, .42, own ? '#b83b51' : '#a34c59');
-      rect(c, -w * .38, h * .12, w * .76, h * .25, '#293449');
-      for (let x = -w * .3; x < w * .3; x += 15) rect(c, x, h * .16, 9, 5, accent);
-    } else if (b.kind === 'wind') {
-      for (const x of [-w * .22, w * .22]) {
-        ellipse(c, x, 4, 16, 21, shade); ellipse(c, x, 2, 12, 16, wall);
-        c.save(); c.translate(x, 1); c.rotate(t * 1.8); for (let i = 0; i < 5; i++) { c.rotate(Math.PI * 2 / 5); poly(c, [[0, 0], [3, -15], [8, -12], [6, -2]], accent, roof); } ellipse(c, 0, 0, 3, 3, glass); c.restore();
-      }
-    } else if (b.kind === 'refinery') {
-      for (const x of [-w * .3, -w * .08]) { rect(c, x - 9, -h * .2, 18, h * .55, shade); ellipse(c, x, -h * .2, 9, 5, wall); rect(c, x - 7, -h * .12, 14, 5, accent); }
-      rect(c, w * .05, -h * .36, w * .36, h * .7, wall); rect(c, w * .1, -h * .25, w * .25, h * .27, glass);
-      for (let i = 0; i < 3; i++) crystal(c, w * (.13 + i * .09), h * .2, 8, i);
-    } else if (b.kind === 'factory') {
-      rect(c, -w * .39, -h * .12, w * .78, h * .42, '#283449');
-      for (let x = -w * .32; x < w * .32; x += 15) rect(c, x, -h * .06, 9, h * .27, shade);
-      rect(c, -w * .22, -h * .38, w * .44, h * .2, roof2); rect(c, -w * .15, -h * .33, w * .3, 5, glass);
-      torii(c, 0, -h * .42, .35, own ? '#b83b51' : '#a34c59');
-    } else if (b.kind === 'barracks') {
-      rect(c, -w * .34, -h * .02, w * .68, h * .34, '#30344a');
-      for (let x = -w * .27; x < w * .27; x += 14) rect(c, x, h * .02, 3, h * .25, accent);
-      torii(c, 0, -h * .15, .4, own ? '#b83b51' : '#a34c59');
-    } else if (b.kind === 'radar') {
-      rect(c, -w * .25, -h * .05, w * .5, h * .38, shade);
-      line(c, 0, 0, 0, -h * .55, '#34344c', 5);
-      c.save(); c.translate(0, -h * .52); c.rotate(Math.sin(t * .5) * .35); c.beginPath(); c.ellipse(0, 0, w * .38, h * .24, -.35, 0, Math.PI * 2); c.fillStyle = wall; c.fill(); c.strokeStyle = roof; c.lineWidth = 3; c.stroke(); line(c, -w * .25, 3, w * .25, -3, accent, 2); c.restore();
-      ellipse(c, 0, -h * .55, 4, 4, glass);
-    } else if (b.kind === 'starport') {
-      rect(c, -w * .42, -h * .03, w * .84, h * .3, '#252e43');
-      line(c, -w * .28, h * .1, w * .28, h * .1, accent, 3); line(c, 0, -h * .03, 0, h * .25, accent, 3);
-      torii(c, 0, -h * .13, .55, own ? '#b83b51' : '#a34c59');
-    } else if (b.kind === 'repairbay') {
-      rect(c, -w * .36, -h * .08, w * .72, h * .38, '#263445');
-      line(c, -w * .25, -h * .36, -w * .25, h * .28, roof2, 5); line(c, w * .25, -h * .36, w * .25, h * .28, roof2, 5); line(c, -w * .25, -h * .36, w * .25, -h * .36, roof2, 5);
-      rect(c, -4, -h * .24, 8, h * .34, glass); rect(c, -w * .13, -h * .11, w * .26, 8, glass);
-    } else if (b.kind === 'turret' || b.kind === 'rocketTurret') {
-      rect(c, -w * .36, -h * .1, w * .72, h * .4, shade); ellipse(c, 0, -h * .08, w * .3, h * .24, roof2);
-      c.save(); c.rotate(b.turretAngle || -.7); rect(c, -5, -6, w * .68, 12, roof); rect(c, w * .35, -4, w * .28, 8, accent); c.restore();
-      if (b.kind === 'rocketTurret') for (const y of [-9, 0, 9]) rect(c, -w * .2, y - 3, w * .55, 6, glass);
-    } else {
-      rect(c, -w * .3, -h * .1, w * .6, h * .38, shade); rect(c, -w * .2, -h * .25, w * .4, 8, accent);
-    }
-    rect(c, -w / 2 + 3, h / 2 - 7, w - 6, 5, accent);
-    if (b.build < 1) { c.globalAlpha = .35; rect(c, -w / 2, -h / 2, w, h, '#f6c6d8'); c.globalAlpha = 1; for (let y = -h / 2; y < h / 2; y += 9) line(c, -w / 2, y, w / 2, y, '#ffffff66'); }
-    if (b.flash > 0) { c.globalAlpha = .35; rect(c, -w / 2, -h / 2, w, h, '#fff4f8'); }
+  // Japanese architecture helpers ------------------------------------------------
+  function roofTier(c, rw, y, hh, colA, colB) {
+    c.beginPath();
+    c.moveTo(-rw, y);
+    c.quadraticCurveTo(-rw * .66, y - hh * .58, -rw * .28, y - hh);
+    c.lineTo(rw * .28, y - hh);
+    c.quadraticCurveTo(rw * .66, y - hh * .58, rw, y);
+    c.quadraticCurveTo(rw * .52, y + hh * .26, 0, y + hh * .3);
+    c.quadraticCurveTo(-rw * .52, y + hh * .26, -rw, y);
+    c.closePath();
+    c.fillStyle = colA; c.fill();
+    c.strokeStyle = '#211d33'; c.lineWidth = 2.4; c.stroke();
+    // Tile ribs.
+    c.save(); c.beginPath(); c.moveTo(-rw, y); c.quadraticCurveTo(-rw * .66, y - hh * .58, -rw * .28, y - hh);
+    c.lineTo(rw * .28, y - hh); c.quadraticCurveTo(rw * .66, y - hh * .58, rw, y); c.closePath(); c.clip();
+    for (let x = -rw; x <= rw; x += 7) line(c, x, y + 6, x + 3, y - hh, 'rgba(16,18,36,.18)', 1);
+    c.restore();
+    // Ridge beam and upturned tips.
+    line(c, -rw * .28, y - hh, rw * .28, y - hh, colB, 4);
+    c.beginPath(); c.moveTo(-rw, y); c.quadraticCurveTo(-rw - 6, y - 5, -rw - 3, y - 10); c.strokeStyle = colB; c.lineWidth = 3; c.stroke();
+    c.beginPath(); c.moveTo(rw, y); c.quadraticCurveTo(rw + 6, y - 5, rw + 3, y - 10); c.stroke();
+    // Eave shadow.
+    c.beginPath(); c.moveTo(-rw, y + 1); c.quadraticCurveTo(0, y + hh * .3, rw, y + 1);
+    c.strokeStyle = 'rgba(16,18,36,.35)'; c.lineWidth = 2; c.stroke();
+  }
+
+  function lantern(c, x, y, scale, color, glow) {
+    c.save(); c.translate(x, y); c.scale(scale, scale);
+    rect(c, -1.5, 0, 3, 12, '#4c3a3f');
+    ellipse(c, 0, -4, 6, 7, glow);
+    ellipse(c, 0, -4, 3.4, 4.6, color);
+    rect(c, -5, -10, 10, 3, '#33272f');
     c.restore();
   }
 
-  function spriteFor(kind) {
-    if (kind === 'soldier' || kind === 'fremen' || kind === 'sardaukar' || kind === 'saboteur') return 'soldier';
-    if (kind === 'infantry') return 'infantry';
-    if (kind === 'trooper' || kind === 'troopers') return 'trooper';
-    if (['tank', 'siege', 'devastator', 'emperor', 'sonic', 'launcher', 'deviator'].includes(kind)) return 'tank';
-    return null;
+  function banner(c, x, y, w, h, pole, cloth, crest) {
+    rect(c, x - 1, y, 2.4, h, pole);
+    poly(c, [[x + 1, y + 3], [x + w, y + 6], [x + w - 1, y + h * .78], [x + 1, y + h * .74]], cloth, '#2b2233');
+    ellipse(c, x + w * .5, y + h * .38, w * .16, w * .16, crest);
+  }
+
+  function drawAnimeBuilding(c, b, t = 0, icon = false) {
+    const d = BUILD[b.kind]; if (!d) return;
+    const w = d.w, h = d.h, own = b.owner !== 1;
+    const P = own
+      ? { wall: '#f4e8d5', wall2: '#d9c8b3', wood: '#6b3f45', roof: '#33507c', roof2: '#5f8ab5', gold: '#e8bf6f', trim: '#ef8fae', win: '#ffd79b', stone: '#9a9184', stone2: '#6e665b', glow: '#9ef4e2' }
+      : { wall: '#e6d5cb', wall2: '#c1aaa2', wood: '#57282f', roof: '#7c2534', roof2: '#ad4955', gold: '#d9a45d', trim: '#ff9c72', win: '#ffb488', stone: '#796b61', stone2: '#4d443e', glow: '#ffb084' };
+    c.save(); c.translate(b.x || 0, b.y || 0);
+    if (!icon) ellipse(c, 4, h * .46, w * .56, h * .2, 'rgba(16,14,34,.34)');
+
+    if (b.kind === 'turret' || b.kind === 'rocketTurret') {
+      // Curved stone tower with a rotating weapon on top.
+      ellipse(c, 0, h * .34, w * .46, h * .18, P.stone2);
+      ellipse(c, 0, h * .3, w * .44, h * .17, P.stone);
+      rect(c, -w * .36, -h * .04, w * .72, h * .36, P.wall2);
+      for (let x = -w * .3; x < w * .3; x += 9) line(c, x, -h * .02, x, h * .3, 'rgba(70,50,50,.25)', 2);
+      rect(c, -w * .12, h * .04, w * .24, h * .2, '#2b2a3f');
+      roofTier(c, w * .5, -h * .04, h * .26, P.roof, P.roof2);
+      c.save(); c.translate(0, -h * .16); c.rotate(b.turretAngle || -.7);
+      rect(c, 0, -4.5, w * .58, 9, P.stone2); rect(c, w * .2, -6.5, w * .3, 13, P.wood);
+      if (b.kind === 'rocketTurret') for (const y of [-9, 0, 9]) { rect(c, 2, y - 3, w * .42, 6, P.trim); ellipse(c, w * .44, y, 3, 3, '#ffe0b0'); }
+      else { rect(c, w * .46, -3, 8, 6, P.gold); rect(c, -3, -7, 12, 14, P.roof2); }
+      c.restore();
+      if (b.flash > 0) { c.globalAlpha = .4; ellipse(c, 0, -h * .16, w * .4, h * .3, '#fff4f8'); c.globalAlpha = 1; }
+      c.restore(); return;
+    }
+
+    // Stone plinth with steps and wandering lanterns.
+    rect(c, -w * .52, h * .26, w * 1.04, h * .2, P.stone2);
+    rect(c, -w * .5, h * .24, w, h * .16, P.stone);
+    rect(c, -w * .2, h * .2, w * .4, h * .08, P.wall2);
+    rect(c, -w * .16, h * .26, w * .32, h * .07, P.stone);
+    lantern(c, -w * .47, h * .24, 1.1, P.win, 'rgba(255,196,120,.35)');
+    lantern(c, w * .47, h * .24, 1.1, P.win, 'rgba(255,196,120,.35)');
+
+    // Main hall: plaster walls, dark timber frame, glowing shoji.
+    rect(c, -w * .46, -h * .16, w * .92, h * .44, P.wall2);
+    rect(c, -w * .44, -h * .18, w * .88, h * .42, P.wall);
+    const bays = Math.max(3, Math.round(w / 14));
+    for (let i = 0; i <= bays; i++) {
+      const x = -w * .44 + (w * .88) * (i / bays);
+      line(c, x, -h * .18, x, h * .22, P.wood, 2);
+    }
+    line(c, -w * .44, h * .02, w * .44, h * .02, P.wood, 3);
+    for (let i = 0; i < bays; i++) {
+      const x = -w * .44 + (w * .88) * ((i + .5) / bays);
+      rect(c, x - w * .3 / bays, -h * .1, w * .6 / bays, h * .1, P.win);
+      rect(c, x - w * .3 / bays, -h * .1, w * .6 / bays, h * .1 - 1, 'rgba(255,240,210,.35)');
+    }
+    // Gable crest.
+    ellipse(c, 0, -h * .22, w * .085, w * .085, P.wall);
+    ellipse(c, 0, -h * .22, w * .062, w * .062, P.trim);
+    line(c, -w * .03, -h * .22, w * .03, -h * .22, '#fff4e6', 2);
+
+    // Roofs.
+    roofTier(c, w * .6, -h * .16, h * .3, P.roof, P.roof2);
+    if (['yard', 'factory', 'starport', 'refinery', 'radar', 'repairbay'].includes(b.kind)) {
+      roofTier(c, w * .34, -h * .46, h * .22, P.roof, P.roof2);
+      line(c, -w * .34, -h * .46, -w * .34, -h * .56, P.gold, 3);
+      line(c, w * .34, -h * .46, w * .34, -h * .56, P.gold, 3);
+      ellipse(c, 0, -h * .7, 5, 5, P.gold);
+    }
+
+    if (b.kind === 'yard') {
+      // Great keep with banners and an open command gate.
+      rect(c, -w * .17, -h * .74, w * .34, h * .3, P.wall);
+      for (let i = -1; i <= 1; i++) line(c, i * w * .09, -h * .74, i * w * .09, -h * .44, P.wood, 2);
+      rect(c, -w * .08, -h * .68, w * .16, h * .14, P.win);
+      roofTier(c, w * .26, -h * .74, h * .2, P.roof, P.roof2);
+      banner(c, -w * .4, -h * .1, w * .13, h * .36, P.wood, P.trim, P.gold);
+      banner(c, w * .27, -h * .1, w * .13, h * .36, P.wood, P.roof2, P.gold);
+    } else if (b.kind === 'wind') {
+      // Wind temple: two striped rotors.
+      for (const x of [-w * .24, w * .24]) {
+        ellipse(c, x, h * .04, 15, 17, P.wall2);
+        ellipse(c, x, h * .03, 12, 14, P.wall);
+        c.save(); c.translate(x, h * .02); c.rotate(t * 1.7 + (x > 0 ? .8 : 0));
+        for (let i = 0; i < 4; i++) {
+          c.rotate(Math.PI / 2);
+          poly(c, [[0, -2], [4, -15], [12, -13], [3, 1]], P.trim, P.wood);
+        }
+        ellipse(c, 0, 0, 3.4, 3.4, P.gold);
+        c.restore();
+      }
+    } else if (b.kind === 'refinery') {
+      for (const x of [-w * .28, -w * .06]) {
+        rect(c, x - 9, -h * .3, 18, h * .42, P.wall2);
+        ellipse(c, x, -h * .3, 9, 4.5, P.wall);
+        rect(c, x - 7, -h * .18, 14, 4, P.trim);
+        rect(c, x - 7, -h * .08, 14, 3, P.wood);
+      }
+      rect(c, w * .04, -h * .3, w * .32, h * .48, P.wall);
+      rect(c, w * .09, -h * .22, w * .22, h * .16, P.glow);
+      for (let i = 0; i < 3; i++) crystal(c, w * (.2 + i * .06), h * .14, 7 + i, i);
+    } else if (b.kind === 'factory') {
+      // Hangar door with mecha gantry.
+      rect(c, -w * .3, -h * .1, w * .6, h * .3, '#2b2f47');
+      for (let x = -w * .28; x < w * .28; x += 7) line(c, x, -h * .1, x, h * .19, 'rgba(150,190,220,.25)', 2);
+      rect(c, -w * .3, -h * .12, w * .6, 5, P.gold);
+      line(c, -w * .42, -h * .02, -w * .42, h * .2, P.wood, 4);
+      line(c, w * .42, -h * .02, w * .42, h * .2, P.wood, 4);
+      rect(c, -w * .05, h * .1, w * .1, h * .1, P.trim);
+    } else if (b.kind === 'barracks') {
+      // Dojo with open door and training dummy.
+      rect(c, -w * .2, 0, w * .4, h * .22, '#2c2a40');
+      rect(c, -w * .2, 0, w * .4, h * .22, 'rgba(255,214,160,.18)');
+      rect(c, -w * .22, -h * .02, w * .44, 4, P.wood);
+      line(c, w * .34, h * .2, w * .34, -h * .02, P.wood, 3);
+      ellipse(c, w * .34, -h * .04, 6, 6, P.wall);
+      banner(c, -w * .4, -h * .06, w * .12, h * .3, P.wood, P.roof2, P.gold);
+    } else if (b.kind === 'radar') {
+      line(c, 0, -h * .1, 0, -h * .58, P.wood, 4);
+      c.save(); c.translate(0, -h * .56); c.rotate(Math.sin(t * .6) * .3);
+      c.beginPath(); c.ellipse(0, 0, w * .3, h * .16, -.4, 0, Math.PI * 2);
+      c.fillStyle = P.wall; c.fill(); c.strokeStyle = P.roof; c.lineWidth = 3; c.stroke();
+      line(c, -w * .2, 3, w * .2, -3, P.trim, 2);
+      c.restore();
+      lantern(c, 0, -h * .3, .9, P.glow, 'rgba(140,240,220,.3)');
+    } else if (b.kind === 'starport') {
+      // Landing pad with torii gate and crane arm.
+      rect(c, -w * .44, h * .02, w * .88, h * .24, '#252e43');
+      for (let x = -w * .36; x < w * .36; x += 18) line(c, x, h * .06, x, h * .22, P.trim, 2);
+      torii(c, 0, h * .04, .6, own ? '#b83b51' : '#a34c59');
+      line(c, w * .3, h * .02, w * .3, -h * .4, P.wood, 4);
+      line(c, w * .3, -h * .38, w * .06, -h * .38, P.wood, 4);
+      line(c, w * .06, -h * .38, w * .06, -h * .26, 'rgba(200,200,220,.6)', 2);
+    } else if (b.kind === 'repairbay') {
+      rect(c, -w * .34, 0, w * .68, h * .24, '#283444');
+      c.beginPath(); c.moveTo(-w * .3, 0); c.quadraticCurveTo(0, -h * .22, w * .3, 0);
+      c.strokeStyle = P.gold; c.lineWidth = 4; c.stroke();
+      rect(c, -4, -h * .16, 8, h * .34, P.glow);
+      rect(c, -w * .12, -h * .3, 6, h * .2, P.wood); rect(c, w * .06, -h * .3, 6, h * .2, P.wood);
+    } else {
+      rect(c, -w * .26, 0, w * .52, h * .24, '#2b2a40');
+      rect(c, -w * .2, -h * .3, w * .4, 8, P.gold);
+    }
+
+    if (b.build < 1) {
+      c.globalAlpha = .35; rect(c, -w / 2, -h / 2, w, h, '#f6c6d8'); c.globalAlpha = 1;
+      for (let y = -h / 2; y < h / 2; y += 9) line(c, -w / 2, y, w / 2, y, '#ffffff66');
+    }
+    if (b.flash > 0) { c.globalAlpha = .35; rect(c, -w / 2, -h / 2, w, h, '#fff4f8'); c.globalAlpha = 1; }
+    c.restore();
+  }
+
+  const SPRITES = {
+    soldier: 'soldier', fremen: 'soldier', sardaukar: 'soldier', saboteur: 'soldier',
+    infantry: 'infantry', trooper: 'trooper', troopers: 'trooper',
+    trike: 'trike', raider: 'trike', quad: 'quad',
+    tank: 'tank', siege: 'siege', launcher: 'launcher', sonic: 'sonic',
+    devastator: 'devastator', deviator: 'siege', emperor: 'devastator',
+    harvester: 'harvester', mcv: 'harvester',
+    ornithopter: 'ornithopter', carryall: 'carryall', frigate: 'frigate'
+  };
+
+  // Sprites are wide three-quarter views; sizes are tuned so an army stays readable at the
+  // default zoom (the map is 1.44x wider than the viewport).
+  const SPRITE_WIDTH = {
+    soldier: 46, infantry: 70, trooper: 50, troopers: 68,
+    trike: 70, quad: 78, tank: 96, siege: 108, launcher: 100, sonic: 98,
+    devastator: 118, emperor: 150, harvester: 92, mcv: 96, ornithopter: 80,
+    carryall: 96, frigate: 116
+  };
+
+  function spriteFor(kind) { return SPRITES[kind] || null; }
+
+  const tintCache = new Map();
+  function tintedSprite(key, sprite, owner, ally) {
+    const img = images[sprite];
+    if (!img || !img.complete || !img.naturalWidth) return null;
+    const tint = owner === 1 ? 'rgba(214,54,74,.34)' : ally ? 'rgba(56,196,168,.28)' : null;
+    if (!tint) return img;
+    const cacheKey = sprite + (ally ? '-ally' : '-enemy');
+    if (tintCache.has(cacheKey)) return tintCache.get(cacheKey);
+    const canvas = document.createElement('canvas');
+    canvas.width = img.naturalWidth; canvas.height = img.naturalHeight;
+    const g = canvas.getContext('2d');
+    g.drawImage(img, 0, 0);
+    g.globalCompositeOperation = 'source-atop';
+    g.fillStyle = tint;
+    g.fillRect(0, 0, canvas.width, canvas.height);
+    g.globalCompositeOperation = 'source-over';
+    tintCache.set(cacheKey, canvas);
+    return canvas;
   }
 
   function drawMechDetails(c, u, w, h) {
@@ -528,6 +743,21 @@
       ellipse(c, 5, 0, 13, 17, '#281d38'); for (let i = 0; i < 12; i++) { const a = i / 12 * Math.PI * 2; poly(c, [[4 + Math.cos(a) * 14, Math.sin(a) * 17], [6 + Math.cos(a + .15) * 12, Math.sin(a + .15) * 14], [7 + Math.cos(a) * 6, Math.sin(a) * 8]], '#f6d4e2'); }
       c.restore(); return;
     }
+    const sprite = spriteFor(u.kind);
+    if (sprite && imageReady(images[sprite])) {
+      const w = SPRITE_WIDTH[u.kind] || 60;
+      const h = w * images[sprite].naturalHeight / images[sprite].naturalWidth;
+      const art = tintedSprite(u.kind, sprite, u.owner, u.ally);
+      c.save(); c.translate(u.x || 0, u.y || 0);
+      if (d.group === 'air' && !icon) c.translate(0, Math.sin(t * 2 + (u.id || 0)) * 3);
+      if (d.group !== 'air' && !icon) ellipse(c, 2, h * .38, w * .40, Math.max(4, h * .10), 'rgba(18,16,40,.42)');
+      const angle = u.angle || 0; if (Math.cos(angle) < 0) c.scale(-1, 1);
+      if (icon) c.scale(1.35, 1.35);
+      c.drawImage(art || images[sprite], -w / 2, -h / 2, w, h);
+      drawMechDetails(c, u, w, h);
+      if (u.flash > 0) { c.globalAlpha = .45; ellipse(c, 0, 0, w * .45, h * .4, '#fff4f8'); }
+      c.restore(); return;
+    }
     if (d.group === 'air') {
       c.save(); c.translate(u.x || 0, u.y || 0); if (!icon) c.translate(0, Math.sin(t * 2 + (u.id || 0)) * 3);
       const angle = u.angle || 0; if (Math.cos(angle) < 0) c.scale(-1, 1);
@@ -539,19 +769,6 @@
         poly(c, [[-24, -25 - flap], [-4, -18 - flap], [10, -6], [-14, -8]], '#e5a0bb'); poly(c, [[-24, 25 + flap], [-4, 18 + flap], [10, 6], [-14, 8]], '#6baeb5');
         poly(c, [[-25, -5], [12, -8], [28, 0], [12, 8], [-25, 5]], '#d9e4e7', '#33364e'); ellipse(c, 12, 0, 7, 4, '#8ff3e1');
       }
-      c.restore(); return;
-    }
-    const sprite = spriteFor(u.kind);
-    if (sprite && imageReady(images[sprite])) {
-      const widths = { soldier: 27, infantry: 42, trooper: 30, troopers: 40, fremen: 34, sardaukar: 35, saboteur: 27, tank: 55, siege: 65, devastator: 72, emperor: 102, sonic: 59, launcher: 59, deviator: 57 };
-      const w = widths[u.kind] || 48, h = w * images[sprite].naturalHeight / images[sprite].naturalWidth;
-      c.save(); c.translate(u.x || 0, u.y || 0); if (u.kind === 'emperor') c.scale(1.12, 1.12);
-      if (!icon) ellipse(c, 3, h * .34, w * .43, Math.max(4, h * .12), '#17152655');
-      const angle = u.angle || 0; if (Math.cos(angle) < 0) c.scale(-1, 1);
-      c.filter = u.owner === 1 ? 'sepia(.45) saturate(1.8) hue-rotate(285deg) brightness(.88)' : u.ally ? 'sepia(.2) saturate(1.4) hue-rotate(105deg)' : 'none';
-      c.drawImage(images[sprite], -w / 2, -h / 2, w, h); c.filter = 'none';
-      drawMechDetails(c, u, w, h);
-      if (u.flash > 0) { c.globalAlpha = .45; ellipse(c, 0, 0, w * .45, h * .4, '#fff4f8'); }
       c.restore(); return;
     }
     // Remaining ground units use cel-shaded vector mecha with the same silhouette logic.
