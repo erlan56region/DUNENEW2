@@ -665,7 +665,62 @@
   }
 
   // Debug hook for tests and for poking at the animation state in a browser console.
-  window.__animeAnim = { particles, motion, get tracksPainted() { return !!trackCanvas; } };
+  window.__animeAnim = {
+    particles, motion,
+    get shake() { return shake; },
+    get tracksPainted() { return !!trackCanvas; },
+    blast(x, y, size = 40) { effects.push({ type: 'explosion', x, y, life: .55, max: .55, size }); }
+  };
+
+  const seenBlasts = new WeakSet();
+  let shake = 0;
+  function updateShake() {
+    for (const e of effects) {
+      if (e.type !== 'explosion' || seenBlasts.has(e)) continue;
+      seenBlasts.add(e);
+      const power = Math.min(1, (e.size || 30) / 45);
+      shake = Math.max(shake, power);
+      for (let i = 0; i < 6; i++) {
+        const a = i / 6 * Math.PI * 2;
+        puff(e.x + Math.cos(a) * 10, e.y + Math.sin(a) * 6, Math.cos(a) * 40, Math.sin(a) * 26 - 12, 3 + Math.random() * 3, .45, 'spark', '#ffc98a');
+      }
+    }
+    shake = Math.max(0, shake - .06);
+  }
+
+  // Retro frames: the 90s look comes from stepping the animation at ~10 fps and from four
+  // separate frames per vehicle. Frames are baked once from the sprite: the hull dips, rises and
+  // leans a fraction of a degree, so a column of tanks does not march in lockstep.
+  const FRAME_COUNT = 4;
+  const frameCache = new Map();
+
+  function spriteFrames(key, img) {
+    if (frameCache.has(key)) return frameCache.get(key);
+    const W = img.naturalWidth, H = img.naturalHeight;
+    // Four drawings per vehicle, the way a 90s cel animation was shot "on twos":
+    // the hull dips, rises and leans a fraction of a degree.
+    const steps = [
+      { dy: 0, ang: 0 },
+      { dy: 2.5, ang: .009 },
+      { dy: 0, ang: 0 },
+      { dy: -2.5, ang: -.009 }
+    ];
+    const frames = steps.map(step => {
+      const canvas = document.createElement('canvas');
+      canvas.width = W; canvas.height = H;
+      const g = canvas.getContext('2d');
+      g.translate(W / 2, H / 2 + step.dy);
+      g.rotate(step.ang);
+      g.translate(-W / 2, -H / 2);
+      g.drawImage(img, 0, 0);
+      return canvas;
+    });
+    frameCache.set(key, frames);
+    return frames;
+  }
+
+  // 10 fps stepping keeps every motion looking like an old anime cel sequence.
+  function retroStep(value) { return Math.floor(value * 10) / 10; }
 
   const baseShoot = shoot;
   shoot = function (u, target, d) {
@@ -1070,14 +1125,19 @@
       }
       const angle = u.angle || 0; if (Math.cos(angle) < 0) c.scale(-1, 1);
       if (icon) c.scale(1.35, 1.35);
-      const clock = animeNow || t || 0;
+      const clock = retroStep(animeNow || t || 0);
       const state = motion.get(u.id);
       const wheel = state ? state.wheel : 0;
-      const walk = u.__moving ? (d.group === 'infantry' ? Math.sin(wheel / 5) * 2.4 : Math.sin(wheel / 9) * 1.2)
-        : Math.sin(clock * 1.8 + (u.id || 0)) * .5;
+      const walk = u.__moving ? (d.group === 'infantry' ? Math.round(Math.sin(wheel / 5) * 2) : 0) : 0;
       const recoil = u.__shot && clock - u.__shot < .2 ? (1 - (clock - u.__shot) / .2) * 5.5 : 0;
       c.translate(-recoil, walk);
-      c.drawImage(art || images[sprite], -w / 2, -h / 2, w, h);
+      let art2 = art || images[sprite];
+      const ground = d.group !== 'air' && d.group !== 'infantry';
+      if (ground && u.__moving && !icon) {
+        const frames = spriteFrames(sprite, images[sprite]);
+        art2 = frames[Math.floor(wheel / 11) % FRAME_COUNT];
+      }
+      c.drawImage(art2, -w / 2, -h / 2, w, h);
       drawMechDetails(c, u, w, h);
       if (!icon) drawMuzzleFlash(c, u, w, h, clock);
       if (u.flash > 0) { c.globalAlpha = .45; ellipse(c, 0, 0, w * .45, h * .4, '#fff4f8'); }
@@ -1128,12 +1188,19 @@
 
   // Floating screen-space sakura petals complete the anime battlefield.
   render = function (t) {
+    let shakeBack = null;
     if (current === 'anime') {
-      try { updateAnimations(t); } catch (e) { /* never block the frame loop */ }
+      try { updateAnimations(t); updateShake(); } catch (e) { /* never block the frame loop */ }
       // Keep the view inside the painted map so the empty backdrop never shows.
       const halfW = CW / (2 * scale), halfH = CH / (2 * scale);
       camera.x = halfW * 2 >= WW ? WW / 2 : Math.min(WW - halfW, Math.max(halfW, camera.x));
       camera.y = halfH * 2 >= WH ? WH / 2 : Math.min(WH - halfH, Math.max(halfH, camera.y));
+      if (shake > .01) {
+        const amount = 9 * shake;
+        shakeBack = { x: camera.x, y: camera.y };
+        camera.x += (Math.random() - .5) * amount;
+        camera.y += (Math.random() - .5) * amount * .7;
+      }
     }
     baseRender(t);
     if (current !== 'anime') return;
@@ -1146,6 +1213,7 @@
     }
     ctx.restore();
     try { drawParticleLayer(); } catch (e) { /* ignore */ }
+    if (shakeBack) { camera.x = shakeBack.x; camera.y = shakeBack.y; }
   };
 
   // Text, dialogue and UI hooks ------------------------------------------------

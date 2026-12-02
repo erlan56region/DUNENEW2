@@ -143,6 +143,14 @@ assert(mover.__shot > 0, 'firing records a recoil timestamp');
 game.render(10.15);
 assert(w.__animeAnim.particles.length > 0, 'muzzle smoke is emitted');
 
+// Heavy explosions shake the camera and throw sparks.
+w.__animeAnim.blast(700, 600, 45);
+game.render(10.2);
+const shakePeak = w.__animeAnim.shake;
+assert(shakePeak > 0, 'explosions shake the camera');
+game.render(10.4);
+assert(w.__animeAnim.shake < shakePeak, 'shake decays');
+
 // Anime score: a different arrangement per scene, all driven by the synthesizer.
 w.noteCount = 0;
 w.document.getElementById('dialogueScreen').hidden = true;
@@ -173,5 +181,11 @@ assert(game.camera.zoom >= 1.05, 'default zoom keeps units readable');
 const yard = game.buildings.find(b => b.owner === 0 && b.kind === 'yard');
 assert(yard, 'player castle exists');
 assert(Math.abs(game.camera.x - yard.x) < 1 && Math.abs(game.camera.y - yard.y) < 1, 'camera starts on the player castle');
+// Retro cel animation: four baked frames per vehicle, stepped at 10 fps.
+const themeSrc = fs.readFileSync(require('path').join(__dirname, '..', 'anime-theme.js'), 'utf8');
+assert(/const FRAME_COUNT = 4;/.test(themeSrc), 'four frames per ground vehicle');
+assert(/function spriteFrames\(/.test(themeSrc), 'frame baking helper');
+assert(/Math\.floor\(wheel \/ 11\) % FRAME_COUNT/.test(themeSrc), 'frame pick follows the wheel counter');
+assert(/function retroStep\(/.test(themeSrc), 'retro 10 fps stepping helper');
 console.log('PASS anime theme, art hooks, Russian recordings, dialogue and Dune restoration');
 w.close();
