@@ -50,7 +50,7 @@ w.speechSynthesis = { getVoices: () => [], speak: u => w.speechLog.push(u), canc
 
 const inline = html.split('<script>').map(chunk => chunk.split('</script>')[0]).sort((a, b) => b.length - a.length)[0];
 const anime = fs.readFileSync(path.join(__dirname, '../anime-theme.js'), 'utf8');
-w.eval(inline + '\n' + anime + '\n;window.game={UNIT,BUILD,CAMPAIGN,MISSIONS,DIALOGUE_PORTRAITS,RECORDED_VOICES,$,startGame,openMissionDialogue,finishDialogue,recordedVoiceKey,drawTerrain,drawUnit,drawBuilding,render,renderProduction,renderArchive,updateUI,get G(){return G},get dialogueLines(){return dialogueLines},get dialogueIndex(){return dialogueIndex},set dialogueIndex(v){dialogueIndex=v}};');
+w.eval(inline + '\n' + anime + '\n;window.game={UNIT,BUILD,CAMPAIGN,MISSIONS,DIALOGUE_PORTRAITS,RECORDED_VOICES,updateMusic,musicScene,camera,buildings,units,get activeMusicTheme(){return activeMusicTheme},get modalOpen(){return modalOpen},set modalOpen(v){modalOpen=v},get lastCombatTime(){return lastCombatTime},set lastCombatTime(v){lastCombatTime=v},$,startGame,openMissionDialogue,finishDialogue,recordedVoiceKey,drawTerrain,drawUnit,drawBuilding,render,renderProduction,renderArchive,updateUI,get G(){return G},get dialogueLines(){return dialogueLines},get dialogueIndex(){return dialogueIndex},set dialogueIndex(v){dialogueIndex=v}};');
 const game = w.game;
 
 function assert(value, message) { if (!value) throw new Error(message); }
@@ -68,7 +68,10 @@ assert(game.BUILD.yard.name === 'Замок клана', 'building names are loc
 assert(game.CAMPAIGN[0].enemy === 'Клан Карасу' && game.CAMPAIGN[0].quota === 1000, 'campaign story keeps mechanics');
 assert(game.DIALOGUE_PORTRAITS.mentor === 'assets/anime/portraits/mentor.jpg', 'anime portrait selected');
 assert(game.RECORDED_VOICES['m1-0'] === 'assets/voices/anime/m1-0.mp3', 'anime voice selected');
+assert(game.RECORDED_VOICES['m5-0'] && game.RECORDED_VOICES['m9-0'] && game.RECORDED_VOICES['m9-4'], 'later missions are voiced');
 assert(w.document.querySelector('.intro-backdrop').style.backgroundImage.includes('anime/intro.jpg'), 'anime intro background');
+assert(w.document.querySelectorAll('.anime-cast-item').length === 4, 'intro shows the anime cast');
+assert(w.document.querySelector('.anime-voice-test'), 'one-tap voice check on the intro');
 assert(w.document.querySelector('#themeToggle'), 'theme toggle added to header');
 assert(game.$('themeSelect').value === 'anime', 'theme selector synchronized');
 
@@ -123,5 +126,36 @@ game.$('themeToggle').click();
 assert(w.document.documentElement.dataset.theme === 'anime', 'anime can be restored');
 assert(w.localStorage.getItem('dune-remake-world-theme') === 'anime', 'anime choice persisted');
 assert(game.UNIT.harvester.price === 450 && game.BUILD.factory.hp === 1100, 'economy and building stats unchanged');
+
+// Anime score: a different arrangement per scene, all driven by the synthesizer.
+w.noteCount = 0;
+w.document.getElementById('dialogueScreen').hidden = true;
+w.document.getElementById('introScreen').hidden = true;
+game.modalOpen = false;
+game.G.state = 'playing';
+game.G.time = 100; game.lastCombatTime = 100;
+assert(game.musicScene() === 'battle', 'battle scene after combat');
+game.updateMusic();
+const battleNotes = w.noteCount;
+assert(battleNotes > 3, 'battle arrangement schedules taiko and koto');
+assert(game.activeMusicTheme.startsWith('anime:battle'), 'battle arrangement key');
+
+game.G.time = 200; game.lastCombatTime = 0;
+assert(game.musicScene() === 'calm', 'calm scene after the fight settles');
+w.noteCount = 0; game.updateMusic();
+assert(w.noteCount > 0 && game.activeMusicTheme.startsWith('anime:calm'), 'calm koto arrangement');
+
+w.document.getElementById('introScreen').hidden = false;
+assert(game.musicScene() === 'intro', 'intro scene');
+w.noteCount = 0; game.updateMusic();
+assert(w.noteCount > 0 && game.activeMusicTheme.startsWith('anime:intro'), 'intro flute arrangement');
+w.document.getElementById('introScreen').hidden = true;
+
+// Camera framing: squads must not be tiny specks on the tactical map.
+game.startGame();
+assert(game.camera.zoom >= 1.05, 'default zoom keeps units readable');
+const yard = game.buildings.find(b => b.owner === 0 && b.kind === 'yard');
+assert(yard, 'player castle exists');
+assert(Math.abs(game.camera.x - yard.x) < 1 && Math.abs(game.camera.y - yard.y) < 1, 'camera starts on the player castle');
 console.log('PASS anime theme, art hooks, Russian recordings, dialogue and Dune restoration');
 w.close();
