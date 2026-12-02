@@ -436,6 +436,272 @@
   const baseDrawUnit = drawUnit;
   const baseDrawBuilding = drawBuilding;
   const baseRender = render;
+  // Animation layer -----------------------------------------------------------
+  // Movement, dust, tread marks, recoil, muzzle flashes, explosions, harvesting and small
+  // idle motion. Everything lives in world coordinates so it follows the camera.
+  const motion = new Map();
+  const particles = [];
+  const MAX_PARTICLES = 460;
+  let animeNow = 0, animePrevT = 0, trackCanvas = null, trackCtx = null, lastComposite = 0, lastFade = 0;
+  let trackDirty = false;
+
+  function ensureTracks() {
+    if (trackCanvas) return;
+    trackCanvas = document.createElement('canvas');
+    trackCanvas.width = Math.round(WW / 2); trackCanvas.height = Math.round(WH / 2);
+    trackCtx = trackCanvas.getContext('2d');
+  }
+
+  function stampTrack(x, y, angle, spread) {
+    ensureTracks();
+    const draw = (c, k) => {
+      c.save(); c.translate(x * k, y * k); c.rotate(angle);
+      c.fillStyle = 'rgba(58,48,40,.5)';
+      const w = Math.max(1.8, 2.4 * k), len = 26 * k;
+      c.fillRect(-len / 2, -spread * k - w / 2, len, w);
+      c.fillRect(-len / 2, spread * k - w / 2, len, w);
+      c.restore();
+    };
+    draw(tc, 1);
+    draw(trackCtx, .5);
+    trackDirty = true;
+  }
+
+  function fadeTracks() {
+    if (!trackCtx) return;
+    trackCtx.globalCompositeOperation = 'destination-out';
+    trackCtx.fillStyle = 'rgba(0,0,0,.22)';
+    trackCtx.fillRect(0, 0, trackCanvas.width, trackCanvas.height);
+    trackCtx.globalCompositeOperation = 'source-over';
+    trackDirty = true;
+  }
+
+  function puff(x, y, vx, vy, size, life, kind, color) {
+    if (particles.length >= MAX_PARTICLES) return;
+    particles.push({ x, y, vx, vy, size, life, max: life, kind, color });
+  }
+
+  function updateAnimations(t) {
+    const dt = Math.min(.12, Math.max(.001, t - animePrevT || .016));
+    animePrevT = t; animeNow = t;
+
+    for (const u of units) {
+      if (u.dead) continue;
+      let m = motion.get(u.id);
+      if (!m) { motion.set(u.id, m = { x: u.x, y: u.y, tx: u.x, ty: u.y, wheel: 0 }); continue; }
+      const dx = u.x - m.x, dy = u.y - m.y;
+      const dist = Math.hypot(dx, dy);
+      const speed = dist / dt;
+      m.x = u.x; m.y = u.y;
+      u.__speed = speed;
+      u.__moving = speed > 8 && !u.building;
+      if (u.__moving) {
+        m.wheel += dist;
+        const d = UNIT[u.kind];
+        const air = d.group === 'air';
+        if (!air && Math.random() < Math.min(.95, speed / 32)) {
+          puff(u.x - dx * 2.2 + (Math.random() - .5) * 12, u.y - dy * 2.2 + (Math.random() - .5) * 8,
+            (Math.random() - .5) * 12 - dx * 4, -8 - Math.random() * 12,
+            4 + Math.random() * 7, .6 + Math.random() * .5, 'dust');
+        }
+        if (!air && d.group !== 'infantry') {
+          const crossed = Math.hypot(u.x - m.tx, u.y - m.ty);
+          if (crossed > 9) {
+            stampTrack(u.x, u.y, Math.atan2(dy, dx), d.role && d.role.includes('Сверхтяжёлый') ? 9 : 6);
+            m.tx = u.x; m.ty = u.y;
+          }
+        }
+        if (air) puff(u.x, u.y + 8, -dx * 3, -dy * 3, 2.5, .3, 'trail', 'rgba(255,255,255,.5)');
+      }
+      // Harvesting sparkle fountain.
+      if (u.kind === 'harvester' && u.harvestState === 'collect' && !u.__moving && Math.random() < .18) {
+        puff(u.x + (Math.random() - .5) * 24, u.y + 6, (Math.random() - .5) * 10, -10 - Math.random() * 8,
+          2.5 + Math.random() * 2, .7, 'spark', '#ffb6d8');
+      }
+    }
+
+    for (let i = particles.length - 1; i >= 0; i--) {
+      const p = particles[i];
+      p.life -= dt;
+      if (p.life <= 0) { particles.splice(i, 1); continue; }
+      p.x += p.vx * dt; p.y += p.vy * dt;
+      if (p.kind === 'dust') { p.vy += 6 * dt; p.vx *= .97; p.vy *= .97; p.size += 9 * dt; }
+      else if (p.kind === 'smoke') { p.vy -= 5 * dt; p.size += 12 * dt; }
+      else if (p.kind === 'spark') { p.vy += 22 * dt; }
+    }
+
+    // Memory bookkeeping for destroyed units.
+    if (motion.size > 400) {
+      const alive = new Set(units.map(u => u.id));
+      for (const key of motion.keys()) if (!alive.has(key)) motion.delete(key);
+    }
+
+    if (animeNow - lastFade > 2.4) {
+      lastFade = animeNow;
+      fadeTracks();
+      drawTerrain();
+      trackDirty = false;
+    }
+  }
+
+  function worldTransform(c) {
+    c.save();
+    c.setTransform(DPR, 0, 0, DPR, 0, 0);
+    c.translate(CW / 2, CH / 2);
+    c.scale(scale, scale);
+    c.translate(-camera.x, -camera.y);
+  }
+
+  function drawParticleLayer() {
+    worldTransform(ctx);
+    for (const p of particles) {
+      const k = p.life / p.max;
+      if (p.kind === 'dust') {
+        ctx.globalAlpha = .26 * k;
+        ellipse(ctx, p.x, p.y, p.size * 1.4, p.size * 1.0, '#a2937c');
+      } else if (p.kind === 'trail') {
+        ctx.globalAlpha = .5 * k;
+        ellipse(ctx, p.x, p.y, p.size, p.size, p.color || '#fff');
+      } else if (p.kind === 'spark') {
+        ctx.globalAlpha = .85 * k;
+        ellipse(ctx, p.x, p.y, p.size, p.size, p.color || '#ffd0e6');
+      } else if (p.kind === 'smoke') {
+        ctx.globalAlpha = .22 * k;
+        ellipse(ctx, p.x, p.y, p.size, p.size * .85, '#3a3550');
+      } else {
+        ctx.globalAlpha = k;
+        ellipse(ctx, p.x, p.y, p.size, p.size, p.color || '#fff');
+      }
+    }
+    ctx.globalAlpha = 1;
+
+    // Explosion shockwaves above the base puffs.
+    for (const e of effects) {
+      if (e.type !== 'explosion' && e.type !== 'hit' && e.type !== 'sonic') continue;
+      const prog = 1 - e.life / e.max;
+      const size = (e.size || (e.type === 'hit' ? 16 : 30)) * 1.5;
+      ctx.globalAlpha = Math.max(0, .55 * (1 - prog));
+      ctx.beginPath();
+      ctx.ellipse(e.x, e.y, size * (.4 + prog * 1.5), size * (.4 + prog * 1.5) * .62, 0, 0, Math.PI * 2);
+      ctx.strokeStyle = e.type === 'sonic' ? '#5fe3c2' : e.type === 'hit' ? '#ffb469' : '#ff8a4c';
+      ctx.lineWidth = 2.5 * (1 - prog) + .6;
+      ctx.stroke();
+      if (e.type === 'explosion') {
+        // Anime blast: white-hot core, orange ring, petal spikes and smoke.
+        const core = Math.max(0, 1 - prog * 1.9);
+        if (core > 0) {
+          const g2 = ctx.createRadialGradient(e.x, e.y, 1, e.x, e.y, size * (1.2 + prog * .8));
+          g2.addColorStop(0, 'rgba(255,255,248,' + (.98 * core) + ')');
+          g2.addColorStop(.35, 'rgba(255,214,120,' + (.85 * core) + ')');
+          g2.addColorStop(.75, 'rgba(255,138,76,' + (.45 * core) + ')');
+          g2.addColorStop(1, 'rgba(255,110,60,0)');
+          ctx.globalAlpha = 1;
+          ctx.beginPath(); ctx.arc(e.x, e.y, size * (1.2 + prog * .8), 0, Math.PI * 2);
+          ctx.fillStyle = g2; ctx.fill();
+        }
+        ctx.globalAlpha = Math.max(0, .85 * (1 - prog));
+        ctx.beginPath();
+        ctx.ellipse(e.x, e.y, size * (.5 + prog * 1.6), size * (.5 + prog * 1.6) * .7, 0, 0, Math.PI * 2);
+        ctx.strokeStyle = '#ffb066'; ctx.lineWidth = 3.5 * (1 - prog) + .8; ctx.stroke();
+        // Petal-shaped blast spikes.
+        ctx.globalAlpha = Math.max(0, .8 * (1 - prog));
+        for (let i = 0; i < 9; i++) {
+          const a = i / 9 * Math.PI * 2 + e.x * .01;
+          const r = size * (.55 + prog * 1.5);
+          const w = size * .16 * (1 - prog * .5);
+          poly(ctx, [[e.x + Math.cos(a) * r * .35, e.y + Math.sin(a) * r * .35],
+            [e.x + Math.cos(a - .16) * r, e.y + Math.sin(a - .16) * r * .72],
+            [e.x + Math.cos(a) * (r + w), e.y + Math.sin(a) * (r + w) * .72],
+            [e.x + Math.cos(a + .16) * r, e.y + Math.sin(a + .16) * r * .72]],
+            i % 2 ? 'rgba(255,196,110,.75)' : 'rgba(255,132,86,.7)');
+        }
+        // Sparks.
+        ctx.globalAlpha = .8 * (1 - prog);
+        for (let i = 0; i < 7; i++) {
+          const a = i * 2.399 + e.x * .01;
+          const r = size * prog * (1.1 + (i % 3) * .25);
+          ellipse(ctx, e.x + Math.cos(a) * r, e.y + Math.sin(a) * r * .7, 2.6 * (1 - prog) + .8, 2.6 * (1 - prog) + .8, i % 2 ? '#ffd28a' : '#ff8f7a');
+        }
+        ctx.globalAlpha = 1;
+      }
+    }
+
+    // Anime speed lines: short white streaks behind fast vehicles.
+    for (const u of units) {
+      if (u.dead || !u.__moving || (u.__speed || 0) < 70) continue;
+      const st = motion.get(u.id);
+      if (!st) continue;
+      const ang = u.angle || 0;
+      ctx.globalAlpha = .3;
+      ctx.strokeStyle = '#ffffff';
+      ctx.lineWidth = 2;
+      for (let i = 0; i < 3; i++) {
+        const off = (i - 1) * 9;
+        const len = 16 + i * 6;
+        ctx.beginPath();
+        ctx.moveTo(u.x - Math.cos(ang) * 18 + Math.sin(ang) * off, u.y - Math.sin(ang) * 18 - Math.cos(ang) * off);
+        ctx.lineTo(u.x - Math.cos(ang) * (18 + len) + Math.sin(ang) * off, u.y - Math.sin(ang) * (18 + len) - Math.cos(ang) * off);
+        ctx.stroke();
+      }
+    }
+    ctx.globalAlpha = 1;
+
+    // Harvest glow: an anime resource beam under working harvesters.
+    for (const u of units) {
+      if (u.dead || u.kind !== 'harvester' || u.harvestState !== 'collect' || u.__moving) continue;
+      const pulse = .5 + .5 * Math.sin(animeNow * 4 + (u.id || 0));
+      ctx.globalAlpha = .16 + pulse * .18;
+      ctx.beginPath();
+      ctx.ellipse(u.x, u.y + 10, 46 + pulse * 6, 18 + pulse * 3, 0, 0, Math.PI * 2);
+      ctx.fillStyle = '#ff9ecb'; ctx.fill();
+      ctx.globalAlpha = .5;
+      for (let i = 0; i < 3; i++) {
+        const a = animeNow * 2.2 + i * 2.1;
+        ellipse(ctx, u.x + Math.cos(a) * 22, u.y + 4 + Math.sin(a * 1.6) * 6, 2, 2, '#ffe0ef');
+      }
+    }
+    ctx.globalAlpha = 1;
+    ctx.restore();
+  }
+
+  // Debug hook for tests and for poking at the animation state in a browser console.
+  window.__animeAnim = { particles, motion, get tracksPainted() { return !!trackCanvas; } };
+
+  const baseShoot = shoot;
+  shoot = function (u, target, d) {
+    const result = baseShoot(u, target, d);
+    if (current === 'anime' && u) {
+      u.__shot = animeNow;
+      u.__recoil = 1;
+      const angle = u.turretAngle || u.angle || 0;
+      puff(u.x + Math.cos(angle) * 26, u.y + Math.sin(angle) * 26, Math.cos(angle) * 30, Math.sin(angle) * 30, 3, .22, 'spark', '#ffe9b8');
+      puff(u.x + Math.cos(angle) * 20, u.y + Math.sin(angle) * 20, Math.cos(angle) * 10, -14, 4, .5, 'smoke');
+    }
+    return result;
+  };
+
+  // Recoil and muzzle flash are painted with the sprite itself.
+  function drawMuzzleFlash(c, u, w, h, now) {
+    if (!u.__shot || now - u.__shot > .16) return;
+    const k = 1 - (now - u.__shot) / .16;
+    const angle = (u.turretAngle || u.angle || 0) - (Math.cos(u.angle || 0) < 0 ? Math.PI : 0);
+    c.save();
+    c.translate(w * .42, -h * .04);
+    c.rotate(angle * .3);
+    c.globalAlpha = Math.min(1, k * 1.3);
+    const len = w * .32 + w * .3 * k, thick = h * .13 + h * .1 * k;
+    const glow = c.createRadialGradient(0, 0, 1, 0, 0, len);
+    glow.addColorStop(0, 'rgba(255,246,214,.95)');
+    glow.addColorStop(.45, 'rgba(255,196,110,.55)');
+    glow.addColorStop(1, 'rgba(255,150,80,0)');
+    c.fillStyle = glow;
+    c.beginPath(); c.ellipse(len * .35, 0, len * .8, thick * 1.6, 0, 0, Math.PI * 2); c.fill();
+    poly(c, [[0, -thick], [len, -thick * .25], [len * 1.15, 0], [len, thick * .25], [0, thick], [thick * .6, 0]], '#fff6d6', 'rgba(255,170,90,.85)');
+    ellipse(c, len * .25, 0, thick * .8, thick * .55, '#fffdf0');
+    c.globalAlpha = 1;
+    c.restore();
+  }
+
 
   // A full-map overview made squads a few pixels tall, especially on phones. Zoom in until a
   // tank is roughly 45-60 screen pixels, and always start on the player's own castle.
@@ -446,7 +712,8 @@
     // backdrop shows and squads are as large as the screen allows.
     const contain = Math.min(CW / WW, CH / WH);
     const cover = Math.max(CW / WW, CH / WH);
-    return Math.min(4.2, Math.max(1, cover / contain));
+    // At least ~1.6x so the battlefield is not a postage stamp; more on narrow screens.
+    return Math.min(4.2, Math.max(1.55, cover / contain));
   }
   resize = function () {
     baseResize();
@@ -528,6 +795,7 @@
     tc.font = '17px "IBM Plex Mono", monospace'; tc.fillText('Х А Н А С А К И   ·   Р И С О В Ы Е   Т Е Р Р А С Ы', 1180, 1438);
     tc.font = '11px "IBM Plex Mono", monospace'; tc.fillText('ВЕРХНИЕ САДЫ · СЕКТОР 07', 420, 1452);
     tc.restore();
+    if (trackCanvas) { tc.save(); tc.globalAlpha = .9; tc.drawImage(trackCanvas, 0, 0, WW, WH); tc.restore(); }
   };
 
   // Japanese architecture helpers ------------------------------------------------
@@ -559,7 +827,10 @@
   function lantern(c, x, y, scale, color, glow) {
     c.save(); c.translate(x, y); c.scale(scale, scale);
     rect(c, -1.5, 0, 3, 12, '#4c3a3f');
-    ellipse(c, 0, -4, 6, 7, glow);
+    const flicker = .78 + .22 * Math.sin(animeNow * 5.3 + x * .1);
+    c.globalAlpha = flicker;
+    ellipse(c, 0, -4, 6.5, 7.5, glow);
+    c.globalAlpha = 1;
     ellipse(c, 0, -4, 3.4, 4.6, color);
     rect(c, -5, -10, 10, 3, '#33272f');
     c.restore();
@@ -567,8 +838,17 @@
 
   function banner(c, x, y, w, h, pole, cloth, crest) {
     rect(c, x - 1, y, 2.4, h, pole);
-    poly(c, [[x + 1, y + 3], [x + w, y + 6], [x + w - 1, y + h * .78], [x + 1, y + h * .74]], cloth, '#2b2233');
-    ellipse(c, x + w * .5, y + h * .38, w * .16, w * .16, crest);
+    const phase = animeNow * 3.4;
+    const wave = Math.sin(phase) * w * .1;
+    c.beginPath();
+    c.moveTo(x + 1, y + 3);
+    c.quadraticCurveTo(x + w * .5, y + 6 + wave, x + w, y + 6 + wave * .6);
+    c.lineTo(x + w - 1, y + h * .78 + wave * .8);
+    c.quadraticCurveTo(x + w * .5, y + h * .76 - wave * .5, x + 1, y + h * .74);
+    c.closePath();
+    c.fillStyle = cloth; c.fill();
+    c.strokeStyle = '#2b2233'; c.lineWidth = 1.4; c.stroke();
+    ellipse(c, x + w * .5, y + h * .38 + wave * .5, w * .16, w * .16, crest);
   }
 
   function drawAnimeBuilding(c, b, t = 0, icon = false) {
@@ -790,8 +1070,16 @@
       }
       const angle = u.angle || 0; if (Math.cos(angle) < 0) c.scale(-1, 1);
       if (icon) c.scale(1.35, 1.35);
+      const clock = animeNow || t || 0;
+      const state = motion.get(u.id);
+      const wheel = state ? state.wheel : 0;
+      const walk = u.__moving ? (d.group === 'infantry' ? Math.sin(wheel / 5) * 2.4 : Math.sin(wheel / 9) * 1.2)
+        : Math.sin(clock * 1.8 + (u.id || 0)) * .5;
+      const recoil = u.__shot && clock - u.__shot < .2 ? (1 - (clock - u.__shot) / .2) * 5.5 : 0;
+      c.translate(-recoil, walk);
       c.drawImage(art || images[sprite], -w / 2, -h / 2, w, h);
       drawMechDetails(c, u, w, h);
+      if (!icon) drawMuzzleFlash(c, u, w, h, clock);
       if (u.flash > 0) { c.globalAlpha = .45; ellipse(c, 0, 0, w * .45, h * .4, '#fff4f8'); }
       c.restore(); return;
     }
@@ -841,6 +1129,7 @@
   // Floating screen-space sakura petals complete the anime battlefield.
   render = function (t) {
     if (current === 'anime') {
+      try { updateAnimations(t); } catch (e) { /* never block the frame loop */ }
       // Keep the view inside the painted map so the empty backdrop never shows.
       const halfW = CW / (2 * scale), halfH = CH / (2 * scale);
       camera.x = halfW * 2 >= WW ? WW / 2 : Math.min(WW - halfW, Math.max(halfW, camera.x));
@@ -856,6 +1145,7 @@
       ctx.globalAlpha = .26 + (i % 4) * .08; ellipse(ctx, 0, 0, 2.2 + i % 3, 1.1 + i % 2, '#ffd3e2'); ctx.restore();
     }
     ctx.restore();
+    try { drawParticleLayer(); } catch (e) { /* ignore */ }
   };
 
   // Text, dialogue and UI hooks ------------------------------------------------
